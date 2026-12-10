@@ -26,7 +26,7 @@ import {
   type SchemaContext,
   type TokenSource,
 } from './config';
-import { GitHubLogin, githubApp, installUrl, readSignedInSync } from './githubAuth';
+import { GitHubLogin, expiryWarning, githubApp, installUrl, readSignedInSync } from './githubAuth';
 import { bundledTideStations, nearestTideStation, treePosition } from './tideStations';
 import { FailureAlarm, type AlarmAction } from './alarm';
 import { readPassage, type Passage } from './course';
@@ -327,8 +327,14 @@ module.exports = function (app: SignalKApp): TrackerPlugin {
       const config: PluginConfig = resolved.config;
       tokenSource = config.github.tokenSource;
       const signInApp = githubApp();
+      const signInExpiresAt = config.github.tokenSource === 'login' ? signedIn()?.expiresAt : undefined;
       const signInHint =
-        config.github.tokenSource === 'login' ? { installUrl: signInApp ? installUrl(signInApp) : null } : undefined;
+        config.github.tokenSource === 'login'
+          ? {
+              installUrl: signInApp ? installUrl(signInApp) : null,
+              ...(signInExpiresAt ? { expiresAt: signInExpiresAt } : {}),
+            }
+          : undefined;
       // Warnings resolve to something usable, so they never stop a start; they
       // are the settings most likely to be the reason the site looks wrong.
       for (const warning of resolved.warnings) app.error(`Config: ${warning}`);
@@ -668,8 +674,15 @@ module.exports = function (app: SignalKApp): TrackerPlugin {
             `Publish cycle failed, retrying in ${seconds}s: ${message}${detail}` +
               tokenHint(error?.status, config.github.repo, signInHint),
           );
+          // An expired sign-in will fail every cycle until someone acts, so
+          // the status the admin page shows says why, not just that it failed.
+          const expired =
+            error?.status === 401 && signInExpiresAt && Date.parse(signInExpiresAt) <= Date.now()
+              ? ` ${expiryWarning(signInExpiresAt)}`
+              : '';
           app.setPluginError(
-            `Last cycle failed at ${formatClock(new Date())}Z: ${message}. Retrying in ${Math.round(seconds / 60)} min.`,
+            `Last cycle failed at ${formatClock(new Date())}Z: ${message}. Retrying in ${Math.round(seconds / 60)} min.` +
+              expired,
           );
           applyAlarm(alarm.recordFailure(new Date(), message));
           // Only a GitHub answer says anything about the branch; a dropped

@@ -80,6 +80,24 @@ export interface SignedInAccount {
   expiresAt?: string;
 }
 
+/**
+ * What to say about a sign-in token that expires, or null for one that does
+ * not. The App is meant to hand out tokens that never expire; when it does
+ * not, publishing stops at the expiry with nothing but a 401, which reads like
+ * a revocation unless something says otherwise.
+ */
+export function expiryWarning(expiresAt: string | undefined, now: Date = new Date()): string | null {
+  if (!expiresAt) return null;
+  const at = Date.parse(expiresAt);
+  if (Number.isNaN(at)) return null;
+  const fix =
+    'The GitHub App hands out expiring tokens, which the plugin cannot renew: turn off ' +
+    '"User-to-server token expiration" in the App\'s settings, then sign in again.';
+  return at <= now.getTime()
+    ? `The GitHub sign-in expired at ${expiresAt}; publishing has stopped. ${fix}`
+    : `The GitHub sign-in expires at ${expiresAt}, and publishing stops then. ${fix}`;
+}
+
 /** Relative to the plugin data directory. */
 export const ACCOUNT_FILE = path.join('auth', 'github.json');
 
@@ -125,6 +143,8 @@ export interface SignInDescription {
   account: { login: string; signedInAt: string; expiresAt?: string } | null;
   pending: PendingSignIn | null;
   error: string | null;
+  /** The token expires, or has: see `expiryWarning`. */
+  warning: string | null;
 }
 
 export interface GitHubLoginOptions {
@@ -209,6 +229,7 @@ export class GitHubLogin {
         : null,
       pending: this.pending,
       error: this.error,
+      warning: this.account ? expiryWarning(this.account.expiresAt, this.now()) : null,
     };
   }
 
@@ -336,10 +357,7 @@ export class GitHubLogin {
     };
     if (typeof expiresIn === 'number' && expiresIn > 0) {
       account.expiresAt = new Date(now.getTime() + expiresIn * 1000).toISOString();
-      this.options.log(
-        `The GitHub App issued a token that expires at ${account.expiresAt}; publishing stops then. ` +
-          'The App should have token expiry turned off.',
-      );
+      this.options.log(expiryWarning(account.expiresAt, now)!);
     }
     // Stored before anything relies on it: a restart that reads the file
     // must find the token the console has just reported.

@@ -661,8 +661,9 @@ function renderAuth(data) {
       data.authorizationsUrl.replace(/^https:\/\//, '') + '.';
   }
   el('auth-note').textContent = note;
-  el('auth-error').textContent = data.error || '';
-  el('auth-error').hidden = !data.error;
+  var problem = data.error || data.warning || '';
+  el('auth-error').textContent = problem;
+  el('auth-error').hidden = !problem;
 
   if (pending && !authPoll) {
     authPoll = setInterval(loadAuth, 3000);

@@ -152,6 +152,28 @@ describe('GitHubLogin', () => {
     expect(readSignedInSync(dir)?.expiresAt).toBe('2026-11-13T20:00:00.000Z');
     // The refresh token is useless without the client secret, so it is not kept.
     expect(await fs.readFile(path.join(dir, ACCOUNT_FILE), 'utf-8')).not.toContain('"r"');
+    // The console warns before the expiry, not only after it.
+    expect((await login.describe()).warning).toContain('expires at 2026-11-13T20:00:00.000Z');
+  });
+
+  it('says an expired sign-in has stopped publishing, and how to stop it happening again', async () => {
+    const { store } = await tempStore();
+    await store.writeText(
+      ACCOUNT_FILE,
+      JSON.stringify({ token: 'ghu_a', login: 'zack', signedInAt: '', expiresAt: '2026-11-13T20:00:00.000Z' }),
+    );
+    const now = new Date('2026-11-14T00:00:00Z');
+    const { login } = makeLogin(store, fakeGitHub([]).fetchImpl, { now: () => now });
+    const { warning } = await login.describe();
+    expect(warning).toContain('expired at 2026-11-13T20:00:00.000Z');
+    expect(warning).toContain('User-to-server token expiration');
+  });
+
+  it('has nothing to warn about for a token that does not expire', async () => {
+    const { store } = await tempStore();
+    await store.writeText(ACCOUNT_FILE, JSON.stringify({ token: 'ghu_a', login: 'zack', signedInAt: '' }));
+    const { login } = makeLogin(store, fakeGitHub([]).fetchImpl);
+    expect((await login.describe()).warning).toBeNull();
   });
 
   it('signs out by forgetting the token, and tells the plugin', async () => {

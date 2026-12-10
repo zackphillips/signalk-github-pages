@@ -13,6 +13,7 @@
  * forever on a half-open connection, which over a marina hotspot is the
  * normal failure, not the exotic one.
  */
+import { expiryWarning } from './githubAuth';
 
 export interface GitHubOptions {
   repo: string;
@@ -54,13 +55,18 @@ export class GitHubError extends Error {
 export function tokenHint(
   status: number | undefined,
   repo: string,
-  signIn?: { installUrl: string | null },
+  signIn?: { installUrl: string | null; expiresAt?: string },
+  now: Date = new Date(),
 ): string {
   // A signed-in token is a GitHub App's, and fails differently: it has
   // exactly the permissions the App asks for, so a 403 or a 404 almost always
   // means the App is not installed on this repository.
   if (signIn) {
     if (status === 401) {
+      // An App that issues expiring tokens fails the same way a revocation
+      // does; only the saved expiry tells them apart.
+      const expired = signIn.expiresAt && Date.parse(signIn.expiresAt) <= now.getTime();
+      if (expired) return ` ${expiryWarning(signIn.expiresAt, now)}`;
       return " The GitHub sign-in was rejected: it was revoked. Sign in again from the plugin's console.";
     }
     if (status === 403 || status === 404) {
