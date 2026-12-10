@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 - 2026-12-10
 
 - A sign-in whose token has expired now says so. It used to be reported as "revoked", which hid the real cause: a GitHub App with user-to-server token expiration turned on issues 8-hour tokens that the plugin cannot renew, so publishing stops 8 hours after sign-in. The publish log, the plugin status on the admin page, and the console now name the expiry and the App setting to turn off. The console also warns before an expiring token runs out.
 
