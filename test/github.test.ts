@@ -166,6 +166,16 @@ describe('tokenHint', () => {
     expect(tokenHint(404, 'owner/site', signIn)).not.toContain('Contents');
   });
 
+  it('calls an expired sign-in expired, not revoked', () => {
+    const signIn = { installUrl: null, expiresAt: '2026-11-27T00:41:03.055Z' };
+    const after = new Date('2026-12-10T16:00:00Z');
+    const before = new Date('2026-11-26T20:00:00Z');
+    expect(tokenHint(401, 'owner/site', signIn, after)).toContain('expired at 2026-11-27T00:41:03.055Z');
+    expect(tokenHint(401, 'owner/site', signIn, after)).not.toContain('revoked');
+    // Still inside its eight hours, a 401 is something else: a revocation.
+    expect(tokenHint(401, 'owner/site', signIn, before)).toContain('revoked');
+  });
+
   it('says nothing about the token for a failure that is not about it', () => {
     expect(tokenHint(502, 'owner/site')).toBe('');
     expect(tokenHint(undefined, 'owner/site')).toBe('');
